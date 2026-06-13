@@ -1,0 +1,76 @@
+version: '3.8'
+
+services:
+  # Base de datos MySQL
+  db:
+    image: mysql:8.0
+    container_name: retrovolt_db
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root_password
+      MYSQL_DATABASE: retrovolt_db
+    ports:
+      - "3307:3306"
+    volumes:
+      - db_data:/var/lib/mysql
+    networks:
+      - retrovolt_network
+
+  # Gestión de Tickets
+  tickets-service:
+    build:
+      context: ./tickets_service
+    container_name: retrovolt_tickets
+    restart: always
+    environment:
+      - DATABASE_URL=mysql+pymysql://root:root_password@db:3306/retrovolt_db
+    volumes:
+      - ./tickets_service/app:/app
+    depends_on:
+      - db
+    ports:
+      - "8000:8000"
+    networks:
+      - retrovolt_network
+
+  # API Gateway con Traefik
+  api-gateway:
+    image: traefik:v2.10
+    container_name: retrovolt_gateway
+    restart: always
+    command:
+      - "--api.insecure=true"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:80"
+    ports:
+      - "80:80"
+      - "8080:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - retrovolt_network
+
+  # Strawberry GraphQL
+  graphql-service:
+    build:
+      context: ./graphql_service
+    container_name: retrovolt_graphql
+    restart: always
+    environment:
+      - DATABASE_URL=mysql+pymysql://root:root_password@db:3306/retrovolt_db
+    volumes:
+      - ./graphql_service/app:/app
+    depends_on:
+      - db
+    ports:
+      - "8002:8002"
+    networks:
+      - retrovolt_network
+
+volumes:
+  db_data:
+
+networks:
+  retrovolt_network:
+    driver: bridge
